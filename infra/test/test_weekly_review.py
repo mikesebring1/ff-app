@@ -96,8 +96,9 @@ class WeeklyReviewTests(unittest.TestCase):
         self.assertEqual([team["roster_id"] for team in context["teams"]], ["1", "2"])
         self.assertEqual(context["teams"][0]["record"], "1-0")
 
-    def test_validates_every_team_and_enriches_model_copy(self):
+    def test_enriches_complete_model_copy_and_falls_back_for_missing_team(self):
         context = {
+            "league": {"week": 7, "average_points": 100},
             "teams": [
                 {"roster_id": "1", "team_name": "First", "rank": 1, "points": 110, "record": "1-0", "lineup": {"points_left_on_bench": 0, "lineup_efficiency": 100}},
                 {"roster_id": "2", "team_name": "Second", "rank": 2, "points": 90, "record": "0-1", "lineup": {"points_left_on_bench": 12, "lineup_efficiency": 88}},
@@ -112,12 +113,66 @@ class WeeklyReviewTests(unittest.TestCase):
             ],
         }
 
-        result = weekly_review.validate_review(model_review, context)
+        result = weekly_review.assemble_review(model_review, context)
 
         self.assertEqual(result["teams"][0]["team_name"], "First")
         self.assertEqual(result["teams"][1]["points_left_on_bench"], 12)
-        with self.assertRaisesRegex(weekly_review.ReviewError, "every team"):
-            weekly_review.validate_review({**model_review, "teams": model_review["teams"][:1]}, context)
+        partial = weekly_review.assemble_review(
+            {**model_review, "teams": model_review["teams"][:1]},
+            context,
+        )
+        self.assertEqual(len(partial["teams"]), 2)
+        self.assertIn("No. 2", partial["teams"][1]["performance"])
+        self.assertIn("12.00 eligible points", partial["teams"][1]["lineup"])
+
+    def test_structured_schema_requires_the_exact_team_count_and_ids(self):
+        response_format = weekly_review.response_schema(["1", "2"])
+        schema = response_format["json_schema"]["schema"]
+        teams = schema["properties"]["teams"]
+
+        self.assertTrue(response_format["json_schema"]["strict"])
+        self.assertEqual(teams["minItems"], 2)
+        self.assertEqual(teams["maxItems"], 2)
+        self.assertEqual(
+            teams["items"]["properties"]["roster_id"]["enum"],
+            ["1", "2"],
+        )
+
+    def test_releases_generation_lease_when_model_generation_fails(self):
+        league_data = Mock()
+        league_data.get_item.return_value = {}
+        weekly = Mock()
+        weekly_review.dynamodb.Table = Mock(side_effect=[league_data, weekly])
+        week_context = {
+            "league": {"week": 7, "average_points": 100},
+            "teams": [],
+        }
+
+        with patch.object(
+            weekly_review,
+            "resolve_league_context_from_env",
+            return_value=LEAGUE_CONTEXT,
+        ), patch.object(
+            weekly_review,
+            "load_finalized_data",
+            return_value=([], [], {}),
+        ), patch.object(
+            weekly_review,
+            "build_week_context",
+            return_value=week_context,
+        ), patch.object(
+            weekly_review,
+            "acquire_generation_lease",
+            return_value="generation-1",
+        ), patch.object(
+            weekly_review,
+            "call_openrouter",
+            side_effect=weekly_review.ReviewError("bad output"),
+        ), patch.object(weekly_review, "release_generation_lease") as release:
+            with self.assertRaisesRegex(weekly_review.ReviewError, "bad output"):
+                weekly_review.generate_or_get_review(7, now=2_000)
+
+        release.assert_called_once()
 
     def test_returns_permanent_cache_without_rebuilding_context(self):
         cached = {
