@@ -296,8 +296,8 @@ class WeeklyReviewTests(unittest.TestCase):
             return_value={"league": {"week": 7}, "teams": []},
         ), patch.object(
             weekly_review,
-            "load_review_history",
-            return_value=[stale],
+            "load_previous_headlines",
+            return_value=["Old"],
         ), patch.object(
             weekly_review,
             "acquire_generation_lease",
@@ -315,7 +315,7 @@ class WeeklyReviewTests(unittest.TestCase):
             league_data.put_item.call_args.kwargs["Item"]["cache_version"],
             weekly_review.REVIEW_CACHE_VERSION,
         )
-        openrouter.assert_called_once_with({"league": {"week": 7}, "teams": []}, [stale])
+        openrouter.assert_called_once_with({"league": {"week": 7}, "teams": []}, ["Old"])
 
 
 if __name__ == "__main__":

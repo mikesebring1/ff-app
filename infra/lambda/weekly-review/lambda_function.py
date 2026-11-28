@@ -395,10 +395,7 @@ def sentence_safe_text(value, limit):
 
 
 def normalized_headline(value):
-    words = re.findall(r"[a-z0-9]+", normalized_text(value).lower())
-    if len(words) >= 2 and words[0] == "week" and words[1].isdigit():
-        words = words[2:]
-    return " ".join(words)
+    return " ".join(re.findall(r"[a-z0-9]+", normalized_text(value).lower()))
 
 
 def headline_phrases(value):
@@ -431,32 +428,13 @@ def fallback_headline(week_context, previous_headlines):
     leader = teams[0] if teams else {}
     team_name = normalized_text(leader.get("team_name")) or "The weekly leader"
     points = float_value(leader.get("points"))
-    candidates = [
-        f"Week {week}: {team_name} Sets the Number to Beat",
-        f"{team_name} Owns the Week {week} Scoreboard",
-        f"Week {week}: {points:.2f} Points at the Top",
-        f"{points:.2f} Points, Courtesy of {team_name}",
-    ]
-    for candidate in candidates:
-        if len(candidate) <= HEADLINE_LIMIT and not headline_conflicts(
-            candidate, previous_headlines
-        ):
-            return candidate
-    return f"Week {week} Review: {team_name} at {points:.2f} Points"
+    candidate = f"Week {week}: {team_name} Leads with {points:.2f} Points"
+    if not headline_conflicts(candidate, previous_headlines):
+        return candidate
+    return f"{league.get('season', '')}-{week} Review: {points:.2f}-Point Leader"
 
 
-def review_headlines(items):
-    headlines = []
-    for item in items:
-        review = item.get("review") if isinstance(item, dict) else None
-        headline = review.get("headline") if isinstance(review, dict) else None
-        headline = bounded_text(headline, HEADLINE_LIMIT)
-        if headline and headline not in headlines:
-            headlines.append(headline)
-    return headlines
-
-
-def load_review_history(table, league_context):
+def load_previous_headlines(table, league_context):
     items = []
     query = {
         "KeyConditionExpression": "data_type = :data_type",
@@ -469,7 +447,7 @@ def load_review_history(table, league_context):
         if not last_key:
             break
         query["ExclusiveStartKey"] = last_key
-    return sorted(
+    matching_items = sorted(
         (
             item for item in items
             if str(item.get("season")) == str(league_context["season"])
@@ -477,6 +455,14 @@ def load_review_history(table, league_context):
         ),
         key=lambda item: int(item.get("week", 0)),
     )
+    headlines = []
+    for item in matching_items:
+        review = item.get("review") if isinstance(item, dict) else None
+        headline = review.get("headline") if isinstance(review, dict) else None
+        headline = bounded_text(headline, HEADLINE_LIMIT)
+        if headline and headline not in headlines:
+            headlines.append(headline)
+    return headlines
 
 
 def extract_team_recaps(value, week_context):
@@ -503,7 +489,7 @@ def extract_team_recaps(value, week_context):
     return generated
 
 
-def fallback_team_recap(team, league_average, total_teams):
+def fallback_team_recap(team, league_average):
     points = float_value(team["points"])
     difference = round(points - league_average, 2)
     comparison = "above" if difference >= 0 else "below"
@@ -514,26 +500,13 @@ def fallback_team_recap(team, league_average, total_teams):
     )
     points_left = float_value(team["lineup"]["points_left_on_bench"])
     if points_left > 0:
-        lineup = (
-            f"The submitted lineup left {points_left:.2f} eligible points on the bench. "
-            "The scoreboard has entered that decision into evidence."
-        )
+        lineup = f"The submitted lineup left {points_left:.2f} eligible points on the bench."
     else:
-        lineup = (
-            "The submitted lineup matched the eligible optimal total. "
-            "No bench confession is required this week."
-        )
-    rank = float_value(team["rank"])
-    if rank == 1:
-        verdict = "Top score. The scoreboard has no rebuttal."
-    elif rank <= max(1, total_teams / 2):
-        verdict = "A useful week, delivered without needing a committee hearing."
-    else:
-        verdict = "The result was blunt. At least the math was honest."
+        lineup = "The submitted lineup matched the eligible optimal total."
     return {
         "performance": performance,
         "lineup": lineup,
-        "verdict": verdict,
+        "verdict": f"Result: No. {team['rank']} for the week, {team['record']} against the league.",
     }
 
 
@@ -547,11 +520,7 @@ def assemble_review(value, week_context, previous_headlines=None):
     for team in week_context["teams"]:
         if team["roster_id"] not in generated:
             missing.append(team["roster_id"])
-            generated[team["roster_id"]] = fallback_team_recap(
-                team,
-                league_average,
-                len(week_context["teams"]),
-            )
+            generated[team["roster_id"]] = fallback_team_recap(team, league_average)
     if missing:
         logger.warning("Using factual fallback recaps for roster IDs: %s", missing)
 
@@ -580,7 +549,7 @@ def assemble_review(value, week_context, previous_headlines=None):
     }
 
 
-def response_schema(roster_ids, include_summary=True):
+def response_schema(roster_ids):
     team_schema = {
         "type": "object",
         "additionalProperties": False,
@@ -593,6 +562,8 @@ def response_schema(roster_ids, include_summary=True):
         "required": ["roster_id", "performance", "lineup", "verdict"],
     }
     properties = {
+        "headline": {"type": "string", "minLength": 1, "maxLength": HEADLINE_LIMIT},
+        "overview": {"type": "string", "minLength": 1, "maxLength": OVERVIEW_LIMIT},
         "teams": {
             "type": "array",
             "items": team_schema,
@@ -600,29 +571,22 @@ def response_schema(roster_ids, include_summary=True):
             "maxItems": len(roster_ids),
         }
     }
-    required = ["teams"]
-    if include_summary:
-        properties.update({
-            "headline": {"type": "string", "minLength": 1, "maxLength": HEADLINE_LIMIT},
-            "overview": {"type": "string", "minLength": 1, "maxLength": OVERVIEW_LIMIT},
-        })
-        required.extend(["headline", "overview"])
     return {
         "type": "json_schema",
         "json_schema": {
-            "name": "weekly_review" if include_summary else "weekly_review_repair",
+            "name": "weekly_review",
             "strict": True,
             "schema": {
                 "type": "object",
                 "additionalProperties": False,
                 "properties": properties,
-                "required": required,
+                "required": ["headline", "overview", "teams"],
             },
         },
     }
 
 
-def request_openrouter_json(model, prompt, roster_ids, include_summary=True):
+def request_openrouter_json(model, prompt, roster_ids):
     result = requests.post(
         OPENROUTER_URL,
         headers={
@@ -640,21 +604,21 @@ def request_openrouter_json(model, prompt, roster_ids, include_summary=True):
                 },
                 {"role": "user", "content": prompt},
             ],
-            "response_format": response_schema(roster_ids, include_summary),
+            "response_format": response_schema(roster_ids),
             "temperature": 0.55,
-            "max_tokens": 6500 if include_summary else 1800,
+            "max_tokens": 6500,
         },
-        timeout=75 if include_summary else 30,
+        timeout=75,
     )
     result.raise_for_status()
     payload = result.json()
     return parse_model_json(payload["choices"][0]["message"]["content"])
 
 
-def call_openrouter(week_context, history=None):
+def call_openrouter(week_context, previous_headlines=None):
     model = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.5-flash")
     roster_ids = [team["roster_id"] for team in week_context["teams"]]
-    previous_headlines = review_headlines(history or [])
+    previous_headlines = previous_headlines or []
     prompt = (
         "Write an objective weekly fantasy-football review using only the supplied JSON. "
         "Cover every team exactly once. For each team, explain its performance and assess "
@@ -678,11 +642,6 @@ def call_openrouter(week_context, history=None):
     except Exception as error:
         logger.error("OpenRouter weekly review request failed: %s", error)
         raise ReviewError("The weekly review service is temporarily unavailable") from error
-
-    generated = extract_team_recaps(value, week_context)
-    missing_ids = [roster_id for roster_id in roster_ids if roster_id not in generated]
-    if missing_ids:
-        logger.warning("OpenRouter omitted weekly recaps for roster IDs: %s", missing_ids)
 
     return assemble_review(value, week_context, previous_headlines), model
 
@@ -766,10 +725,10 @@ def generate_or_get_review(week, now=None):
         standings,
         players,
     )
-    history = load_review_history(league_data_table, league_context)
+    previous_headlines = load_previous_headlines(league_data_table, league_context)
     generation_id = acquire_generation_lease(league_data_table, cache_id, now)
     try:
-        review, model = call_openrouter(week_context, history)
+        review, model = call_openrouter(week_context, previous_headlines)
         item = {
             "data_type": REVIEW_DATA_TYPE,
             "id": cache_id,
