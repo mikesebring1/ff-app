@@ -296,7 +296,8 @@ export class InfrastructureStack extends cdk.Stack {
     leagueDataTable.grant(
       weeklyReviewFunction,
       'dynamodb:GetItem',
-      'dynamodb:PutItem'
+      'dynamodb:PutItem',
+      'dynamodb:Query'
     );
     weeklyStandingsTable.grant(weeklyReviewFunction, 'dynamodb:Query');
     openRouterSecret.grantRead(weeklyReviewFunction);
