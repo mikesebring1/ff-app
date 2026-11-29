@@ -43,6 +43,7 @@ export function buildTeamRoster({
   rosters = [],
   users = [],
   players = {},
+  auctionValues,
   projections = {},
   matchups = [],
   playerStats = {},
@@ -101,6 +102,11 @@ export function buildTeamRoster({
         : 0,
       actualPoints: Number.isFinite(actualPoints) ? actualPoints : 0,
       hasPlayed,
+      auctionPrice: auctionValues === undefined
+        ? undefined
+        : Object.prototype.hasOwnProperty.call(auctionValues, playerId)
+          ? auctionValues[playerId]
+          : null,
     }
 
     if (reserveIds.has(playerId)) {
