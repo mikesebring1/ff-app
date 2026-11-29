@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { useCurrentWeek } from './useCurrentWeek'
 import { usePlayerMap } from './usePlayerMap'
 import {
+  useSleeperAuctionValues,
   useSleeperProjections,
   useSleeperMatchups,
   useSleeperRosters,
@@ -15,6 +16,7 @@ export function useTeamRoster(rosterId) {
   const rostersQuery = useSleeperRosters()
   const usersQuery = useSleeperUsers()
   const playersQuery = usePlayerMap()
+  const auctionValuesQuery = useSleeperAuctionValues()
   const projectionsQuery = useSleeperProjections({ week: displayWeek })
   const matchupsQuery = useSleeperMatchups(displayWeek)
   const statsQuery = useSleeperStats({ week: displayWeek })
@@ -26,11 +28,13 @@ export function useTeamRoster(rosterId) {
       rosters: rostersQuery.data,
       users: usersQuery.data,
       players: playersQuery.data.players,
+      auctionValues: auctionValuesQuery.data?.values,
       projections: projectionsQuery.data?.projections,
       matchups: matchupsQuery.data,
       playerStats: statsQuery.data,
     })
   }, [
+    auctionValuesQuery.data,
     playersQuery.data,
     matchupsQuery.data,
     projectionsQuery.data,

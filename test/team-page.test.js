@@ -11,6 +11,10 @@ import {
   parseTeamSummaryResponse,
   teamSummaryCooldownSeconds,
 } from '../src/lib/team-summary.js'
+import {
+  buildAuctionValues,
+  selectCompletedAuctionDraft,
+} from '../src/lib/auction-values.js'
 
 test('team routes preserve other query parameters and the hash', () => {
   const location = {
@@ -61,6 +65,10 @@ test('builds a complete roster grouped by lineup status', () => {
       rb: 11.7,
       wr: 16.1,
     },
+    auctionValues: {
+      qb: 24,
+      wr: 0,
+    },
     matchups: [{
       roster_id: 2,
       players_points: { qb: 0, rb: 0, wr: 19.5 },
@@ -77,11 +85,29 @@ test('builds a complete roster grouped by lineup status', () => {
   assert.deepEqual(team.starters.map((player) => player.projectedPoints), [24.36, 16.1])
   assert.deepEqual(team.starters.map((player) => player.actualPoints), [0, 19.5])
   assert.deepEqual(team.starters.map((player) => player.hasPlayed), [true, true])
+  assert.deepEqual(team.starters.map((player) => player.auctionPrice), [24, 0])
   assert.deepEqual(team.bench.map((player) => player.id), ['rb'])
   assert.equal(team.bench[0].projectedPoints, 11.7)
   assert.equal(team.bench[0].hasPlayed, false)
+  assert.equal(team.bench[0].auctionPrice, null)
   assert.deepEqual(team.reserve.map((player) => player.id), ['ir'])
   assert.deepEqual(team.taxi.map((player) => player.id), ['taxi'])
+})
+
+test('selects the completed season auction and indexes valid prices', () => {
+  const selected = selectCompletedAuctionDraft([
+    { draft_id: 'snake', type: 'snake', status: 'complete', season: '2026' },
+    { draft_id: 'old', type: 'auction', status: 'complete', season: '2025' },
+    { draft_id: 'active', type: 'auction', status: 'drafting', season: '2026' },
+    { draft_id: 'auction', type: 'auction', status: 'complete', season: '2026' },
+  ], '2026')
+
+  assert.equal(selected.draft_id, 'auction')
+  assert.deepEqual(buildAuctionValues([
+    { player_id: 'one', metadata: { amount: '26' } },
+    { player_id: 'free', metadata: { amount: '0' } },
+    { player_id: 'invalid', metadata: { amount: 'nope' } },
+  ]), { one: 26, free: 0 })
 })
 
 test('keeps rostered players visible when compact metadata is unavailable', () => {

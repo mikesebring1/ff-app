@@ -12,6 +12,7 @@ import {
 } from '../lib/matchup-polling'
 import { recordSleeperRequest } from '../lib/sleeper-request-counter'
 import { useBrowserPollingState } from './useBrowserPollingState'
+import { buildAuctionValues, selectCompletedAuctionDraft } from '../lib/auction-values'
 
 const SLEEPER_API_BASE = 'https://api.sleeper.app/v1'
 
@@ -77,6 +78,39 @@ export const useSleeperUsers = () => {
     enabled: Boolean(leagueId),
     staleTime: 4 * 60 * 60 * 1000,
     gcTime: 4 * 60 * 60 * 1000,
+    refetchOnWindowFocus: false,
+  })
+}
+
+export const useSleeperAuctionValues = () => {
+  const { data: leagueContext } = useLeagueContext()
+  const leagueId = leagueContext?.league_id
+  const season = leagueContext?.season
+
+  return useQuery({
+    queryKey: ['sleeper-auction-values', leagueId, season],
+    queryFn: async ({ signal }) => {
+      const drafts = await fetchSleeperJson(`/league/${leagueId}/drafts`, {
+        signal,
+        resource: 'drafts',
+        queryKey: String(leagueId),
+      })
+      const draft = selectCompletedAuctionDraft(drafts, season)
+      if (!draft?.draft_id) return { draftId: null, values: {} }
+
+      const picks = await fetchSleeperJson(`/draft/${draft.draft_id}/picks`, {
+        signal,
+        resource: 'draft-picks',
+        queryKey: String(draft.draft_id),
+      })
+      return {
+        draftId: String(draft.draft_id),
+        values: buildAuctionValues(picks),
+      }
+    },
+    enabled: Boolean(leagueId && season),
+    staleTime: 24 * 60 * 60 * 1000,
+    gcTime: 24 * 60 * 60 * 1000,
     refetchOnWindowFocus: false,
   })
 }

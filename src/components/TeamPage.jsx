@@ -29,9 +29,15 @@ function RosterSection({ players, showProjectedPoints = false, title }) {
             </span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium">{player.name}</span>
-              {showProjectedPoints && (
-                <span className="block text-xs text-muted-foreground">{player.nflTeam}</span>
-              )}
+              <span className="block text-xs text-muted-foreground">
+                {[
+                  showProjectedPoints ? player.nflTeam : null,
+                  player.auctionPrice === null ? 'Undrafted' : null,
+                  Number.isFinite(player.auctionPrice)
+                    ? `$${player.auctionPrice} draft`
+                    : null,
+                ].filter(Boolean).join(' · ')}
+              </span>
             </span>
             {showProjectedPoints ? (
               <span className="flex flex-col items-end tabular-nums">
