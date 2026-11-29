@@ -17,20 +17,34 @@ export function parseTeamSummaryResponse(value) {
   }
 
   const generatedAt = Number(value.generated_at)
-  const regenerateAfter = Number(value.regenerate_after)
+  const opportunitiesGeneratedAt = Number(value.opportunities_generated_at)
+  const opportunitiesRefreshAfter = Number(value.opportunities_refresh_after)
   const serverTime = Number(value.server_time)
-  if (![generatedAt, regenerateAfter, serverTime].every(Number.isFinite)) {
+  if (![
+    generatedAt,
+    opportunitiesGeneratedAt,
+    opportunitiesRefreshAfter,
+    serverTime,
+  ].every(Number.isFinite)) {
     throw new Error('Team summary response has invalid timestamps')
   }
 
+  const targetPositions = new Set()
   const targets = Array.isArray(summary.targets)
-    ? summary.targets.filter((target) => (
-      target
-      && typeof target === 'object'
-      && typeof target.player_id === 'string'
-      && typeof target.name === 'string'
-      && typeof target.reason === 'string'
-    ))
+    ? summary.targets.filter((target) => {
+      const position = String(target?.position ?? '').toUpperCase()
+      if (
+        !target
+        || typeof target !== 'object'
+        || typeof target.player_id !== 'string'
+        || typeof target.name !== 'string'
+        || typeof target.reason !== 'string'
+        || !position
+        || targetPositions.has(position)
+      ) return false
+      targetPositions.add(position)
+      return true
+    })
     : []
 
   return {
@@ -42,7 +56,8 @@ export function parseTeamSummaryResponse(value) {
       strategy: stringList(summary.strategy),
     },
     generatedAt,
-    regenerateAfter,
+    opportunitiesGeneratedAt,
+    opportunitiesRefreshAfter,
     serverTime,
     model: typeof value.model === 'string' ? value.model : null,
     cached: Boolean(value.cached),
@@ -57,6 +72,6 @@ export function teamSummaryCooldownSeconds(summaryResponse, now = Date.now()) {
   const adjustedNow = summaryResponse.serverTime * 1000 + elapsedSinceResponse
   return Math.max(
     0,
-    Math.ceil((summaryResponse.regenerateAfter * 1000 - adjustedNow) / 1000),
+    Math.ceil((summaryResponse.opportunitiesRefreshAfter * 1000 - adjustedNow) / 1000),
   )
 }

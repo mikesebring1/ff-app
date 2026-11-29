@@ -135,17 +135,25 @@ test('validates team summaries and tracks the server cooldown', () => {
       targets: [{
         player_id: 'free-agent',
         name: 'Free Agent',
+        position: 'WR',
         reason: 'Adds depth',
+      }, {
+        player_id: 'second-receiver',
+        name: 'Second Receiver',
+        position: 'WR',
+        reason: 'Duplicate position',
       }],
       strategy: ['Prioritize upside'],
     },
     generated_at: 1_000,
-    regenerate_after: 87_400,
+    opportunities_generated_at: 1_000,
+    opportunities_refresh_after: 87_400,
     server_time: 1_100,
     cached: true,
   })
 
   assert.equal(response.summary.identity, 'A deep receiving team.')
+  assert.deepEqual(response.summary.targets.map((target) => target.player_id), ['free-agent'])
   assert.equal(teamSummaryCooldownSeconds(response, response.receivedAt), 86_300)
   assert.equal(
     teamSummaryCooldownSeconds(response, response.receivedAt + 86_300_000),
@@ -155,7 +163,13 @@ test('validates team summaries and tracks the server cooldown', () => {
 
 test('rejects incomplete team summaries', () => {
   assert.throws(
-    () => parseTeamSummaryResponse({ summary: {}, generated_at: 1, regenerate_after: 2, server_time: 1 }),
+    () => parseTeamSummaryResponse({
+      summary: {},
+      generated_at: 1,
+      opportunities_generated_at: 1,
+      opportunities_refresh_after: 2,
+      server_time: 1,
+    }),
     /identity/,
   )
 })
