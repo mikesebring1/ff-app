@@ -35,10 +35,10 @@ export default function TeamSummary({ rosterId }) {
     data,
     error,
     isLoading,
-    isRegenerating,
+    isRefreshing,
     refetch,
-    regenerate,
-    regenerateError,
+    refreshOpportunities,
+    refreshError,
   } = useTeamSummary(rosterId)
   const cooldownSeconds = teamSummaryCooldownSeconds(data, now)
 
@@ -80,7 +80,7 @@ export default function TeamSummary({ rosterId }) {
   }
 
   const { summary } = data
-  const actionError = regenerateError?.message
+  const actionError = refreshError?.message
 
   return (
     <Card className="overflow-hidden">
@@ -116,15 +116,15 @@ export default function TeamSummary({ rosterId }) {
             </div>
             <button
               type="button"
-              onClick={() => regenerate()}
-              disabled={isRegenerating || cooldownSeconds > 0}
+              onClick={() => refreshOpportunities()}
+              disabled={isRefreshing || cooldownSeconds > 0}
               className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border bg-background px-3 text-xs font-medium transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
-              {isRegenerating ? 'Refreshing...' : refreshLabel(cooldownSeconds)}
+              {isRefreshing ? 'Refreshing...' : refreshLabel(cooldownSeconds)}
             </button>
           </div>
           {summary.targets.length === 0 ? (
@@ -161,7 +161,7 @@ export default function TeamSummary({ rosterId }) {
         </section>
 
         <p className="border-t pt-4 text-xs text-muted-foreground">
-          AI-generated from current league rosters, standings, and Week projections. Verify advice before making roster moves.
+          Team analysis is cached; only opportunities can be refreshed. Verify advice before making roster moves.
         </p>
       </CardContent>
     </Card>

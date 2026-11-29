@@ -146,7 +146,8 @@ test('validates team summaries and tracks the server cooldown', () => {
       strategy: ['Prioritize upside'],
     },
     generated_at: 1_000,
-    regenerate_after: 87_400,
+    opportunities_generated_at: 1_000,
+    opportunities_refresh_after: 87_400,
     server_time: 1_100,
     cached: true,
   })
@@ -162,7 +163,13 @@ test('validates team summaries and tracks the server cooldown', () => {
 
 test('rejects incomplete team summaries', () => {
   assert.throws(
-    () => parseTeamSummaryResponse({ summary: {}, generated_at: 1, regenerate_after: 2, server_time: 1 }),
+    () => parseTeamSummaryResponse({
+      summary: {},
+      generated_at: 1,
+      opportunities_generated_at: 1,
+      opportunities_refresh_after: 2,
+      server_time: 1,
+    }),
     /identity/,
   )
 })

@@ -3,11 +3,11 @@ import { apiConfig } from '../config/api'
 import { parseTeamSummaryResponse } from '../lib/team-summary'
 import { useLeagueContext } from './useLeagueContext'
 
-async function requestTeamSummary(rosterId, regenerate, signal) {
+async function requestTeamSummary(rosterId, refreshOpportunities, signal) {
   const response = await fetch(apiConfig.endpoints.teamSummary, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ roster_id: rosterId, regenerate }),
+    body: JSON.stringify({ roster_id: rosterId, refresh_opportunities: refreshOpportunities }),
     signal,
   })
   const body = await response.json().catch(() => ({}))
@@ -35,15 +35,15 @@ export function useTeamSummary(rosterId) {
     retry: false,
     refetchOnWindowFocus: false,
   })
-  const regeneration = useMutation({
+  const opportunityRefresh = useMutation({
     mutationFn: () => requestTeamSummary(String(rosterId), true),
     onSuccess: (data) => queryClient.setQueryData(queryKey, data),
   })
 
   return {
     ...query,
-    regenerate: regeneration.mutate,
-    regenerateError: regeneration.error,
-    isRegenerating: regeneration.isPending,
+    refreshOpportunities: opportunityRefresh.mutate,
+    refreshError: opportunityRefresh.error,
+    isRefreshing: opportunityRefresh.isPending,
   }
 }

@@ -74,7 +74,7 @@ def lambda_handler(event, context):
         payload = parse_request_body(event.get("body"))
         result = generate_or_get_summary(
             payload["roster_id"],
-            regenerate=payload["regenerate"],
+            refresh_opportunities=payload["refresh_opportunities"],
         )
         return response(200, result, origin, {"Cache-Control": "no-store"})
     except SummaryError as error:
@@ -101,11 +101,14 @@ def parse_request_body(raw_body):
     if len(roster_id) > 64:
         raise SummaryError("roster_id is invalid", 400)
 
-    regenerate = body.get("regenerate", False)
-    if not isinstance(regenerate, bool):
-        raise SummaryError("regenerate must be a boolean", 400)
+    refresh_opportunities = body.get("refresh_opportunities", False)
+    if not isinstance(refresh_opportunities, bool):
+        raise SummaryError("refresh_opportunities must be a boolean", 400)
 
-    return {"roster_id": roster_id, "regenerate": regenerate}
+    return {
+        "roster_id": roster_id,
+        "refresh_opportunities": refresh_opportunities,
+    }
 
 
 def fetch_json(url, timeout=15):
@@ -343,22 +346,13 @@ def clean_string_list(value, limit=5):
     return [str(item).strip()[:300] for item in value if str(item).strip()][:limit]
 
 
-def validate_summary(value, available_players):
-    if not isinstance(value, dict):
-        raise SummaryError("OpenRouter returned an invalid summary")
-    identity = str(value.get("identity") or "").strip()[:600]
-    strengths = clean_string_list(value.get("strengths"))
-    gaps = clean_string_list(value.get("gaps"))
-    strategy = clean_string_list(value.get("strategy"), limit=4)
-    if not identity or not strengths or not gaps:
-        raise SummaryError("OpenRouter returned an incomplete summary")
-
+def validate_targets(value, available_players):
     available_by_id = {
         player["player_id"]: player for player in available_players
     }
     targets = []
     target_positions = set()
-    for target in value.get("targets") or []:
+    for target in value or []:
         if not isinstance(target, dict):
             continue
         player = available_by_id.get(str(target.get("player_id") or ""))
@@ -369,33 +363,30 @@ def validate_summary(value, available_players):
         target_positions.add(player["position"])
         if len(targets) == 5:
             break
+    return targets
+
+
+def validate_summary(value, available_players):
+    if not isinstance(value, dict):
+        raise SummaryError("OpenRouter returned an invalid summary")
+    identity = str(value.get("identity") or "").strip()[:600]
+    strengths = clean_string_list(value.get("strengths"))
+    gaps = clean_string_list(value.get("gaps"))
+    strategy = clean_string_list(value.get("strategy"), limit=4)
+    if not identity or not strengths or not gaps:
+        raise SummaryError("OpenRouter returned an incomplete summary")
 
     return {
         "identity": identity,
         "strengths": strengths,
         "gaps": gaps,
-        "targets": targets,
+        "targets": validate_targets(value.get("targets"), available_players),
         "strategy": strategy,
     }
 
 
-def call_openrouter(team_context):
+def request_openrouter(prompt, max_tokens):
     model = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.5-flash")
-    prompt = (
-        "Analyze this fantasy football team using only the supplied JSON. "
-        "Describe its identity, concrete strengths, gaps, and practical improvement strategy. "
-        "Be blunt and a little mean about weak roster construction, bad depth, and obvious holes. "
-        "Use dry humor when earned, but criticize the roster rather than the owner; no personal "
-        "insults, vulgarity, or fabricated claims. "
-        "Potential targets must come only from available_players and must use their exact "
-        "player_id. Choose no more than one target per position, and do not name extra pickup "
-        "or trade targets in the other sections. Account for starters, bench depth, projected "
-        "points, and standings. "
-        "Do not claim injuries, roles, schedules, or news not present in the context. Return "
-        "JSON with: identity (string), strengths (string array), gaps (string array), "
-        "targets (array of {player_id, reason}), and strategy (string array).\n\n"
-        f"TEAM_CONTEXT={json.dumps(team_context, separators=(',', ':'))}"
-    )
     try:
         result = requests.post(
             OPENROUTER_URL,
@@ -410,13 +401,16 @@ def call_openrouter(team_context):
                 "messages": [
                     {
                         "role": "system",
-                        "content": "You are a concise fantasy football roster analyst.",
+                        "content": (
+                            "You are a brutally honest fantasy football roster analyst with "
+                            "dry, vulgar millennial humor."
+                        ),
                     },
                     {"role": "user", "content": prompt},
                 ],
                 "response_format": {"type": "json_object"},
                 "temperature": 0.3,
-                "max_tokens": 1200,
+                "max_tokens": max_tokens,
             },
             timeout=60,
         )
@@ -426,9 +420,53 @@ def call_openrouter(team_context):
     except Exception as error:
         logger.error("OpenRouter request failed: %s", error)
         raise SummaryError("The team analysis service is temporarily unavailable") from error
+    return parse_model_json(content), model
 
+
+def call_openrouter(team_context):
+    prompt = (
+        "Analyze this fantasy football team using only the supplied JSON. "
+        "Describe its identity, concrete strengths, gaps, and practical improvement strategy. "
+        "Be brutally objective and sharp about the owner's roster decisions. Call out weak "
+        "construction, wasted depth, and obvious holes without softening the verdict. Use dry "
+        "humor and directly hold the owner responsible when the supplied facts support it. Every "
+        "criticism must trace to roster, projection, or standings data. Use one or two subtle, "
+        "earned metaphors with the cultural texture of millennial workplace and animated comedies "
+        "such as It's Always Sunny, The Office, Family Guy, or South Park, but never name a show, "
+        "character, episode, or quote. The allusion must still work if the reader misses it. "
+        "Relevant vulgarity is welcome; no slurs, threats, generic personal degradation, or "
+        "fabricated mistakes. "
+        "Potential targets must come only from available_players and must use their exact "
+        "player_id. Choose no more than one target per position, and do not name extra pickup "
+        "or trade targets in the other sections. Account for starters, bench depth, projected "
+        "points, and standings. "
+        "Do not claim injuries, roles, schedules, or news not present in the context. Return "
+        "JSON with: identity (string), strengths (string array), gaps (string array), "
+        "targets (array of {player_id, reason}), and strategy (string array).\n\n"
+        f"TEAM_CONTEXT={json.dumps(team_context, separators=(',', ':'))}"
+    )
+    value, model = request_openrouter(prompt, 1200)
     return validate_summary(
-        parse_model_json(content),
+        value,
+        team_context["available_players"],
+    ), model
+
+
+def call_openrouter_opportunities(team_context):
+    prompt = (
+        "Refresh only the pickup opportunities for this fantasy football team using the supplied "
+        "JSON. Potential targets must come only from available_players and use their exact "
+        "player_id. Choose no more than one target per position. Give each a concise, blunt reason "
+        "grounded in roster needs and projected points. A subtle vulgar metaphor is welcome when "
+        "it fits, but never name or quote its pop-culture source. Return JSON with only: targets (array of "
+        "{player_id, reason}).\n\n"
+        f"TEAM_CONTEXT={json.dumps(team_context, separators=(',', ':'))}"
+    )
+    value, model = request_openrouter(prompt, 500)
+    if not isinstance(value, dict):
+        raise SummaryError("OpenRouter returned invalid opportunities")
+    return validate_targets(
+        value.get("targets"),
         team_context["available_players"],
     ), model
 
@@ -454,10 +492,14 @@ def acquire_generation_lease(table, cache_id, now):
 
 def response_from_item(item, now, cached, cooldown_active=False):
     generated_at = int(item["generated_at"])
+    opportunities_generated_at = int(
+        item.get("opportunities_generated_at", generated_at)
+    )
     return {
         "summary": item["summary"],
         "generated_at": generated_at,
-        "regenerate_after": generated_at + COOLDOWN_SECONDS,
+        "opportunities_generated_at": opportunities_generated_at,
+        "opportunities_refresh_after": opportunities_generated_at + COOLDOWN_SECONDS,
         "model": item.get("model"),
         "cached": cached,
         "cooldown_active": cooldown_active,
@@ -465,7 +507,7 @@ def response_from_item(item, now, cached, cooldown_active=False):
     }
 
 
-def generate_or_get_summary(roster_id, regenerate=False, now=None):
+def generate_or_get_summary(roster_id, refresh_opportunities=False, now=None):
     now = int(time.time()) if now is None else int(now)
     league_context = resolve_league_context_from_env()
     league_data_table = dynamodb.Table(os.environ["LEAGUE_DATA_TABLE"])
@@ -488,18 +530,34 @@ def generate_or_get_summary(roster_id, regenerate=False, now=None):
         and cached_item.get("cache_version") == SUMMARY_CACHE_VERSION
         and isinstance(cached_item.get("summary"), dict)
     )
-    if cache_matches and not regenerate:
+    if cache_matches and not refresh_opportunities:
         return response_from_item(cached_item, now, cached=True)
 
-    if cache_matches and regenerate:
-        generated_at = int(cached_item.get("generated_at", 0))
-        if now < generated_at + COOLDOWN_SECONDS:
+    if cache_matches and refresh_opportunities:
+        opportunities_generated_at = int(
+            cached_item.get(
+                "opportunities_generated_at",
+                cached_item.get("generated_at", 0),
+            )
+        )
+        if now < opportunities_generated_at + COOLDOWN_SECONDS:
             return response_from_item(
                 cached_item,
                 now,
                 cached=True,
                 cooldown_active=True,
             )
+
+        acquire_generation_lease(league_data_table, cache_id, now)
+        targets, opportunities_model = call_openrouter_opportunities(team_context)
+        item = {
+            **cached_item,
+            "opportunities_generated_at": now,
+            "opportunities_model": opportunities_model,
+            "summary": {**cached_item["summary"], "targets": targets},
+        }
+        league_data_table.put_item(Item=convert_floats_to_decimal(item))
+        return response_from_item(item, now, cached=False)
 
     acquire_generation_lease(league_data_table, cache_id, now)
     summary, model = call_openrouter(team_context)
@@ -512,6 +570,7 @@ def generate_or_get_summary(roster_id, regenerate=False, now=None):
         "context_hash": current_hash,
         "cache_version": SUMMARY_CACHE_VERSION,
         "generated_at": now,
+        "opportunities_generated_at": now,
         "model": model,
         "summary": summary,
     }

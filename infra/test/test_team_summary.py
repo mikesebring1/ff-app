@@ -39,13 +39,17 @@ class TeamSummaryTests(unittest.TestCase):
 
     def test_validates_request_body(self):
         self.assertEqual(
-            team_summary.parse_request_body('{"roster_id": 4, "regenerate": true}'),
-            {"roster_id": "4", "regenerate": True},
+            team_summary.parse_request_body(
+                '{"roster_id": 4, "refresh_opportunities": true}'
+            ),
+            {"roster_id": "4", "refresh_opportunities": True},
         )
         with self.assertRaisesRegex(team_summary.SummaryError, "roster_id"):
             team_summary.parse_request_body("{}")
         with self.assertRaisesRegex(team_summary.SummaryError, "boolean"):
-            team_summary.parse_request_body('{"roster_id": "4", "regenerate": 1}')
+            team_summary.parse_request_body(
+                '{"roster_id": "4", "refresh_opportunities": 1}'
+            )
 
     def test_builds_team_context_and_only_offers_unrostered_players(self):
         rosters = [
@@ -178,13 +182,14 @@ class TeamSummaryTests(unittest.TestCase):
         self.assertEqual(result["summary"]["identity"], "Cached")
         openrouter.assert_not_called()
 
-    def test_enforces_regeneration_cooldown(self):
+    def test_enforces_opportunity_refresh_cooldown(self):
         context = {"team": {"roster_id": "1"}, "available_players": []}
         league_data = Mock()
         league_data.get_item.return_value = {"Item": {
             "context_hash": team_summary.context_hash(context),
             "cache_version": team_summary.SUMMARY_CACHE_VERSION,
             "generated_at": 1_000,
+            "opportunities_generated_at": 1_000,
             "summary": {"identity": "Cached"},
         }}
         overall = Mock()
@@ -192,14 +197,72 @@ class TeamSummaryTests(unittest.TestCase):
 
         with patch.object(team_summary, "resolve_league_context_from_env", return_value=LEAGUE_CONTEXT), patch.object(
             team_summary, "build_team_context", return_value=context
-        ), patch.object(team_summary, "call_openrouter") as openrouter:
+        ), patch.object(team_summary, "call_openrouter") as openrouter, patch.object(
+            team_summary, "call_openrouter_opportunities"
+        ) as opportunities:
             result = team_summary.generate_or_get_summary(
-                "1", regenerate=True, now=1_100
+                "1", refresh_opportunities=True, now=1_100
             )
 
         self.assertTrue(result["cooldown_active"])
-        self.assertEqual(result["regenerate_after"], 87_400)
+        self.assertEqual(result["opportunities_refresh_after"], 87_400)
         openrouter.assert_not_called()
+        opportunities.assert_not_called()
+
+    def test_refreshes_only_opportunities_and_preserves_cached_analysis(self):
+        context = {"team": {"roster_id": "1"}, "available_players": []}
+        cached_summary = {
+            "identity": "Brutal but cached.",
+            "strengths": ["One useful player"],
+            "gaps": ["Most other things"],
+            "targets": [{"player_id": "old"}],
+            "strategy": ["Try harder"],
+        }
+        cached = {
+            "data_type": team_summary.SUMMARY_DATA_TYPE,
+            "id": "2026:league-2026:1",
+            "context_hash": team_summary.context_hash(context),
+            "cache_version": team_summary.SUMMARY_CACHE_VERSION,
+            "generated_at": 1_000,
+            "opportunities_generated_at": 1_000,
+            "model": "summary-model",
+            "summary": cached_summary,
+        }
+        league_data = Mock()
+        league_data.get_item.return_value = {"Item": cached}
+        overall = Mock()
+        team_summary.dynamodb.Table = Mock(side_effect=[league_data, overall])
+        new_targets = [{"player_id": "new", "position": "RB"}]
+
+        with patch.object(
+            team_summary,
+            "resolve_league_context_from_env",
+            return_value=LEAGUE_CONTEXT,
+        ), patch.object(
+            team_summary,
+            "build_team_context",
+            return_value=context,
+        ), patch.object(
+            team_summary,
+            "acquire_generation_lease",
+        ), patch.object(
+            team_summary,
+            "call_openrouter_opportunities",
+            return_value=(new_targets, "opportunity-model"),
+        ), patch.object(team_summary, "call_openrouter") as full_summary:
+            result = team_summary.generate_or_get_summary(
+                "1",
+                refresh_opportunities=True,
+                now=90_000,
+            )
+
+        self.assertEqual(result["generated_at"], 1_000)
+        self.assertEqual(result["opportunities_generated_at"], 90_000)
+        self.assertEqual(result["summary"], {**cached_summary, "targets": new_targets})
+        full_summary.assert_not_called()
+        stored = league_data.put_item.call_args.kwargs["Item"]
+        self.assertEqual(stored["summary"]["identity"], "Brutal but cached.")
+        self.assertEqual(stored["summary"]["targets"], new_targets)
 
 
 if __name__ == "__main__":
