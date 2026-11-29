@@ -26,6 +26,7 @@ OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 SLEEPER_API_BASE = "https://api.sleeper.app/v1"
 SUMMARY_DATA_TYPE = "team_summary"
 SUMMARY_LOCK_DATA_TYPE = "team_summary_lock"
+SUMMARY_CACHE_VERSION = 2
 COOLDOWN_SECONDS = 24 * 60 * 60
 GENERATION_LEASE_SECONDS = 90
 PLAYER_CACHE_SCHEMA_VERSION = 2
@@ -356,14 +357,16 @@ def validate_summary(value, available_players):
         player["player_id"]: player for player in available_players
     }
     targets = []
+    target_positions = set()
     for target in value.get("targets") or []:
         if not isinstance(target, dict):
             continue
         player = available_by_id.get(str(target.get("player_id") or ""))
         reason = str(target.get("reason") or "").strip()[:300]
-        if not player or not reason:
+        if not player or not reason or player["position"] in target_positions:
             continue
         targets.append({**player, "reason": reason})
+        target_positions.add(player["position"])
         if len(targets) == 5:
             break
 
@@ -381,8 +384,13 @@ def call_openrouter(team_context):
     prompt = (
         "Analyze this fantasy football team using only the supplied JSON. "
         "Describe its identity, concrete strengths, gaps, and practical improvement strategy. "
+        "Be blunt and a little mean about weak roster construction, bad depth, and obvious holes. "
+        "Use dry humor when earned, but criticize the roster rather than the owner; no personal "
+        "insults, vulgarity, or fabricated claims. "
         "Potential targets must come only from available_players and must use their exact "
-        "player_id. Account for starters, bench depth, projected points, and standings. "
+        "player_id. Choose no more than one target per position, and do not name extra pickup "
+        "or trade targets in the other sections. Account for starters, bench depth, projected "
+        "points, and standings. "
         "Do not claim injuries, roles, schedules, or news not present in the context. Return "
         "JSON with: identity (string), strengths (string array), gaps (string array), "
         "targets (array of {player_id, reason}), and strategy (string array).\n\n"
@@ -477,6 +485,7 @@ def generate_or_get_summary(roster_id, regenerate=False, now=None):
     cache_matches = (
         isinstance(cached_item, dict)
         and cached_item.get("context_hash") == current_hash
+        and cached_item.get("cache_version") == SUMMARY_CACHE_VERSION
         and isinstance(cached_item.get("summary"), dict)
     )
     if cache_matches and not regenerate:
@@ -501,6 +510,7 @@ def generate_or_get_summary(roster_id, regenerate=False, now=None):
         "league_id": league_context["league_id"],
         "roster_id": roster_id,
         "context_hash": current_hash,
+        "cache_version": SUMMARY_CACHE_VERSION,
         "generated_at": now,
         "model": model,
         "summary": summary,

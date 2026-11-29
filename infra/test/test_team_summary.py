@@ -114,13 +114,29 @@ class TeamSummaryTests(unittest.TestCase):
         )
 
     def test_filters_model_targets_to_supplied_free_agents(self):
-        available = [{
-            "player_id": "free",
-            "name": "Free Agent",
-            "position": "WR",
-            "nfl_team": "GB",
-            "projected_points": 10,
-        }]
+        available = [
+            {
+                "player_id": "free",
+                "name": "Free Agent",
+                "position": "WR",
+                "nfl_team": "GB",
+                "projected_points": 10,
+            },
+            {
+                "player_id": "second-wr",
+                "name": "Second Receiver",
+                "position": "WR",
+                "nfl_team": "MIN",
+                "projected_points": 9,
+            },
+            {
+                "player_id": "running-back",
+                "name": "Running Back",
+                "position": "RB",
+                "nfl_team": "DET",
+                "projected_points": 8,
+            },
+        ]
         result = team_summary.validate_summary({
             "identity": "A balanced roster.",
             "strengths": ["Strong receivers"],
@@ -128,16 +144,22 @@ class TeamSummaryTests(unittest.TestCase):
             "targets": [
                 {"player_id": "hallucinated", "reason": "Not available"},
                 {"player_id": "free", "reason": "Adds depth"},
+                {"player_id": "second-wr", "reason": "Also adds depth"},
+                {"player_id": "running-back", "reason": "Fills another need"},
             ],
             "strategy": ["Prioritize weekly upside"],
         }, available)
 
-        self.assertEqual(result["targets"], [{**available[0], "reason": "Adds depth"}])
+        self.assertEqual(result["targets"], [
+            {**available[0], "reason": "Adds depth"},
+            {**available[2], "reason": "Fills another need"},
+        ])
 
     def test_returns_matching_cache_without_calling_openrouter(self):
         context = {"team": {"roster_id": "1"}, "available_players": []}
         cached = {
             "context_hash": team_summary.context_hash(context),
+            "cache_version": team_summary.SUMMARY_CACHE_VERSION,
             "generated_at": 1_000,
             "model": "google/gemini-2.5-flash",
             "summary": {"identity": "Cached"},
@@ -161,6 +183,7 @@ class TeamSummaryTests(unittest.TestCase):
         league_data = Mock()
         league_data.get_item.return_value = {"Item": {
             "context_hash": team_summary.context_hash(context),
+            "cache_version": team_summary.SUMMARY_CACHE_VERSION,
             "generated_at": 1_000,
             "summary": {"identity": "Cached"},
         }}

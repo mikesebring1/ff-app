@@ -19,14 +19,14 @@ function SummaryList({ items }) {
   )
 }
 
-function cooldownLabel(seconds) {
-  if (seconds <= 0) return 'Regenerate'
+function refreshLabel(seconds) {
+  if (seconds <= 0) return 'Refresh opportunities'
   if (seconds >= 60 * 60) {
     const hours = Math.ceil(seconds / (60 * 60))
-    return `Regenerate in ${hours}h`
+    return `Refresh in ${hours}h`
   }
   const minutes = Math.ceil(seconds / 60)
-  return `Regenerate in ${minutes}m`
+  return `Refresh in ${minutes}m`
 }
 
 export default function TeamSummary({ rosterId }) {
@@ -85,24 +85,14 @@ export default function TeamSummary({ rosterId }) {
   return (
     <Card className="overflow-hidden">
       <CardContent className="space-y-6 p-5 sm:p-6">
-        <div className="relative">
-          <div className="flex items-center gap-2 pr-10">
+        <div>
+          <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" aria-hidden="true" />
             <h2 className="text-lg font-semibold">Team summary</h2>
           </div>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
             {summary.identity}
           </p>
-          <button
-            type="button"
-            onClick={() => regenerate()}
-            disabled={isRegenerating || cooldownSeconds > 0}
-            aria-label={isRegenerating ? 'Regenerating team summary' : cooldownLabel(cooldownSeconds)}
-            title={isRegenerating ? 'Regenerating team summary' : cooldownLabel(cooldownSeconds)}
-            className="absolute right-0 top-0 inline-flex h-8 w-8 items-center justify-center rounded-full border bg-background transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <RefreshCw className={`h-4 w-4 ${isRegenerating ? 'animate-spin' : ''}`} aria-hidden="true" />
-          </button>
         </div>
 
         {actionError && <p className="text-sm text-red-500">{actionError}</p>}
@@ -119,9 +109,23 @@ export default function TeamSummary({ rosterId }) {
         </div>
 
         <section>
-          <div className="mb-3 flex items-center gap-2">
-            <Target className="h-4 w-4 text-primary" aria-hidden="true" />
-            <h3 className="text-sm font-semibold">Potential targets</h3>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Target className="h-4 w-4 text-primary" aria-hidden="true" />
+              <h3 className="text-sm font-semibold">Opportunities</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => regenerate()}
+              disabled={isRegenerating || cooldownSeconds > 0}
+              className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full border bg-background px-3 text-xs font-medium transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {isRegenerating ? 'Refreshing...' : refreshLabel(cooldownSeconds)}
+            </button>
           </div>
           {summary.targets.length === 0 ? (
             <p className="text-sm text-muted-foreground">

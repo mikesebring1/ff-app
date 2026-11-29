@@ -23,14 +23,22 @@ export function parseTeamSummaryResponse(value) {
     throw new Error('Team summary response has invalid timestamps')
   }
 
+  const targetPositions = new Set()
   const targets = Array.isArray(summary.targets)
-    ? summary.targets.filter((target) => (
-      target
-      && typeof target === 'object'
-      && typeof target.player_id === 'string'
-      && typeof target.name === 'string'
-      && typeof target.reason === 'string'
-    ))
+    ? summary.targets.filter((target) => {
+      const position = String(target?.position ?? '').toUpperCase()
+      if (
+        !target
+        || typeof target !== 'object'
+        || typeof target.player_id !== 'string'
+        || typeof target.name !== 'string'
+        || typeof target.reason !== 'string'
+        || !position
+        || targetPositions.has(position)
+      ) return false
+      targetPositions.add(position)
+      return true
+    })
     : []
 
   return {
