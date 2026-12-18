@@ -7,7 +7,7 @@ test('validates and normalizes a complete weekly review', () => {
   const response = parseWeeklyReviewResponse({
     week: 7,
     generated_at: 1_000,
-    model: 'google/gemini-2.5-flash',
+    model: 'google/gemini-3.5-flash-lite',
     cached: true,
     review: {
       headline: '  The benches fought back  ',

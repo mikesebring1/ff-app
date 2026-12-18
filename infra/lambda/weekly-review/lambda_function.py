@@ -616,7 +616,7 @@ def request_openrouter_json(model, prompt, roster_ids):
 
 
 def call_openrouter(week_context, previous_headlines=None):
-    model = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.5-flash")
+    model = os.environ.get("OPENROUTER_MODEL", "google/gemini-3.5-flash-lite")
     roster_ids = [team["roster_id"] for team in week_context["teams"]]
     previous_headlines = previous_headlines or []
     prompt = (

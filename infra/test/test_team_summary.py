@@ -139,7 +139,7 @@ class TeamSummaryTests(unittest.TestCase):
         cached = {
             "context_hash": team_summary.context_hash(context),
             "generated_at": 1_000,
-            "model": "google/gemini-2.5-flash",
+            "model": "google/gemini-3.5-flash-lite",
             "summary": {"identity": "Cached"},
         }
         league_data = Mock()

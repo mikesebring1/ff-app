@@ -52,10 +52,10 @@ aws secretsmanager put-secret-value \
   --secret-string 'replace-with-an-openrouter-api-key'
 ```
 
-Do not put the key in a Vite environment variable, source file, CDK context file, or Lambda environment variable. The stack grants only `ff-team-summary` and `ff-weekly-review` permission to read the secret. The model defaults to `google/gemini-2.5-flash`; override it at deploy time only when needed:
+Do not put the key in a Vite environment variable, source file, CDK context file, or Lambda environment variable. The stack grants only `ff-team-summary` and `ff-weekly-review` permission to read the secret. Both functions default to `google/gemini-3.5-flash-lite`. To override the model for a deployment, set the `openRouterModel` CDK context value.
 
 ```bash
-npx cdk deploy InfrastructureStack -c openRouterModel=google/gemini-2.5-flash
+npx cdk deploy InfrastructureStack -c openRouterModel=google/gemini-3.5-flash-lite
 ```
 
 `POST /team-summary` accepts only an active-league `roster_id`. It caches structured summaries in `ff-league-data`, uses a short conditional generation lease to prevent duplicate concurrent model calls, limits the Lambda to two concurrent executions, and permits one explicit regeneration per team every 24 hours. CORS is not authentication, so these server-side controls remain necessary even though browser origins are allowlisted.

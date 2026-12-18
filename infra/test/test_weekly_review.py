@@ -242,7 +242,7 @@ class WeeklyReviewTests(unittest.TestCase):
         cached = {
             "week": 7,
             "generated_at": 1_000,
-            "model": "google/gemini-2.5-flash",
+            "model": "google/gemini-3.5-flash-lite",
             "cache_version": weekly_review.REVIEW_CACHE_VERSION,
             "review": {"headline": "Cached", "overview": "Done", "teams": []},
         }
@@ -269,7 +269,7 @@ class WeeklyReviewTests(unittest.TestCase):
         stale = {
             "week": 7,
             "generated_at": 1_000,
-            "model": "google/gemini-2.5-flash",
+            "model": "google/gemini-3.5-flash-lite",
             "review": {"headline": "Old", "overview": "Cut off", "teams": []},
         }
         refreshed_review = {
@@ -305,7 +305,7 @@ class WeeklyReviewTests(unittest.TestCase):
         ), patch.object(
             weekly_review,
             "call_openrouter",
-            return_value=(refreshed_review, "google/gemini-2.5-flash"),
+            return_value=(refreshed_review, "google/gemini-3.5-flash-lite"),
         ) as openrouter:
             result = weekly_review.generate_or_get_review(7, now=2_000)
 

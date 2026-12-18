@@ -60,6 +60,6 @@ There is no ECS, Fargate, ECR, VPC, polling-state table, admin key, or public st
 - Milestones 2 through 4 are deployed. Milestone 5 implementation is complete; its system theme preference and current Sleeper team names await frontend deployment.
 - The first automatic Week 1 finalization remains pending until Sleeper advances to Week 2.
 - `VITE_API_URL` is required. Use the deployed stack's `ApiUrl` output locally and in Vercel; there is no source-code fallback.
-- Team summaries and weekly reviews require an existing `ff/openrouter-api-key` Secrets Manager secret. The model defaults to `google/gemini-2.5-flash` and can be changed with the `openRouterModel` CDK context value.
+- Team summaries and weekly reviews require an existing `ff/openrouter-api-key` Secrets Manager secret. The model defaults to `google/gemini-3.5-flash-lite` and can be changed with the `openRouterModel` CDK context value.
 
 Treat generated CDK output, TypeScript emit, Python bytecode, setuptools build output, and package metadata as disposable. They are ignored and should not be committed.

@@ -139,7 +139,7 @@ describe('streamlined infrastructure', () => {
       ReservedConcurrentExecutions: 2,
       Environment: Match.objectLike({
         Variables: Match.objectLike({
-          OPENROUTER_MODEL: 'google/gemini-2.5-flash',
+          OPENROUTER_MODEL: 'google/gemini-3.5-flash-lite',
           OPENROUTER_SECRET_ID: Match.anyValue()
         })
       })
@@ -149,7 +149,7 @@ describe('streamlined infrastructure', () => {
       ReservedConcurrentExecutions: 1,
       Environment: Match.objectLike({
         Variables: Match.objectLike({
-          OPENROUTER_MODEL: 'google/gemini-2.5-flash',
+          OPENROUTER_MODEL: 'google/gemini-3.5-flash-lite',
           OPENROUTER_SECRET_ID: Match.anyValue(),
           WEEKLY_STANDINGS_TABLE: Match.anyValue()
         })

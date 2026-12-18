@@ -55,6 +55,7 @@ export class InfrastructureStack extends cdk.Stack {
       'OpenRouterSecret',
       this.node.tryGetContext('openRouterSecretName') || 'ff/openrouter-api-key'
     );
+    const openRouterModel = this.node.tryGetContext('openRouterModel') || 'google/gemini-3.5-flash-lite';
 
     // Shared Lambda Layers
     const requestsLayer = new lambda.LayerVersion(this, 'RequestsLayer', {
@@ -226,7 +227,7 @@ export class InfrastructureStack extends cdk.Stack {
         LEAGUE_DATA_TABLE: leagueDataTable.tableName,
         OVERALL_STANDINGS_TABLE: overallStandingsTable.tableName,
         OPENROUTER_SECRET_ID: openRouterSecret.secretName,
-        OPENROUTER_MODEL: this.node.tryGetContext('openRouterModel') || 'google/gemini-2.5-flash'
+        OPENROUTER_MODEL: openRouterModel
       },
       timeout: cdk.Duration.seconds(90),
       memorySize: 512,
@@ -253,7 +254,7 @@ export class InfrastructureStack extends cdk.Stack {
         LEAGUE_DATA_TABLE: leagueDataTable.tableName,
         WEEKLY_STANDINGS_TABLE: weeklyStandingsTable.tableName,
         OPENROUTER_SECRET_ID: openRouterSecret.secretName,
-        OPENROUTER_MODEL: this.node.tryGetContext('openRouterModel') || 'google/gemini-2.5-flash'
+        OPENROUTER_MODEL: openRouterModel
       },
       timeout: cdk.Duration.seconds(120),
       memorySize: 512,

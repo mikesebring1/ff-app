@@ -377,7 +377,7 @@ def validate_summary(value, available_players):
 
 
 def call_openrouter(team_context):
-    model = os.environ.get("OPENROUTER_MODEL", "google/gemini-2.5-flash")
+    model = os.environ.get("OPENROUTER_MODEL", "google/gemini-3.5-flash-lite")
     prompt = (
         "Analyze this fantasy football team using only the supplied JSON. "
         "Describe its identity, concrete strengths, gaps, and practical improvement strategy. "
